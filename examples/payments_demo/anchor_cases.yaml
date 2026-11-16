@@ -193,6 +193,16 @@ cases:
       currency: EUR
     then: {outcome: deny, codes: [COUNTERPARTY_MISSING]}
 
+  - name: "pago sin importe declarado: no se puede evaluar, se deniega"
+    given: {chain: [ap]}
+    when:
+      agent: "agent:ap-bot"
+      grant: ap
+      action: payments.create
+      counterparty: "ES00 0000 0000 0000 0000 0001"
+      args: {amount: "9800"}
+    then: {outcome: deny, codes: [POLICY_AMOUNT_REQUIRED]}
+
   - name: "reembolso: fuera del grant y prohibido por la política"
     given: {chain: [ap]}
     when:

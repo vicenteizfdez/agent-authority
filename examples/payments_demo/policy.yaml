@@ -10,6 +10,7 @@ rules:
   - id: pagos-proveedores
     effect: allow
     actions: ["payments.create"]
+    require_amount: true
     currency: EUR
     max_amount_per_tx: "1000"
     require_approval_over: "300"

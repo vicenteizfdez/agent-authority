@@ -36,6 +36,8 @@ class Rule(BaseModel):
     currency: str | None = None
     require_approval_over: NonNegativeDecimal | None = None
     always_require_approval: bool = False
+    # La acción mueve dinero: una petición sin importe declarado se deniega.
+    require_amount: bool = False
 
     @field_validator("actions")
     @classmethod
@@ -57,6 +59,7 @@ class Rule(BaseModel):
             or self.currency is not None
             or self.require_approval_over is not None
             or self.always_require_approval
+            or self.require_amount
         ):
             raise ValueError(f"la regla deny {self.id!r} no admite límites")
         return self

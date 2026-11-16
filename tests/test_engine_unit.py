@@ -229,3 +229,24 @@ def test_now_sin_zona_horaria_es_un_error() -> None:
             ALLOW_PAYMENTS,
             EvaluationContext(now=datetime(2026, 11, 16, 9, 0)),  # noqa: DTZ001
         )
+
+
+def test_accion_monetaria_sin_importe_declarado() -> None:
+    policy = Policy(
+        version=1,
+        id="p",
+        rules=(Rule(id="pagos", effect="allow", actions=("payments.*",), require_amount=True),),
+    )
+    grant = make_grant()
+    silent = make_request(grant, amount=None, currency=None, args={"amount": "9800"})
+    decision = evaluate(silent, [grant], policy, EvaluationContext(now=NOW))
+    assert decision.outcome is Outcome.DENY
+    assert decision.codes == {ReasonCode.POLICY_AMOUNT_REQUIRED}
+    with pytest.raises(ValidationError):
+        Rule(id="r", effect="deny", actions=("a.b",), require_amount=True)
+
+
+@pytest.mark.parametrize("field", ["agent", "action", "counterparty", "context_hash"])
+def test_los_campos_de_texto_de_la_peticion_tienen_tope(field: str) -> None:
+    with pytest.raises(ValidationError):
+        make_request(make_grant(), **{field: "a" * 300})

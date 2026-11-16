@@ -22,6 +22,8 @@ _ACTION_PATTERN_RE = re.compile(r"^[a-z0-9_]+(\.[a-z0-9_]+)*(\.\*)?$")
 _ACTION_RE = re.compile(r"^[a-z0-9_]+(\.[a-z0-9_]+)*$")
 _CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
 
+MAX_CHAIN_DEPTH = 4  # grants en una cadena de delegación, raíz incluida
+
 PositiveDecimal = Annotated[Decimal, Field(gt=0, allow_inf_nan=False, max_digits=20)]
 NonNegativeDecimal = Annotated[Decimal, Field(ge=0, allow_inf_nan=False, max_digits=20)]
 
@@ -92,6 +94,7 @@ class ReasonCode(StrEnum):
     POLICY_COUNTERPARTY_NOT_ALLOWED = "POLICY_COUNTERPARTY_NOT_ALLOWED"
     POLICY_CURRENCY_MISMATCH = "POLICY_CURRENCY_MISMATCH"
     POLICY_AMOUNT_OVER_LIMIT = "POLICY_AMOUNT_OVER_LIMIT"
+    POLICY_AMOUNT_REQUIRED = "POLICY_AMOUNT_REQUIRED"
     POLICY_APPROVAL_REQUIRED = "POLICY_APPROVAL_REQUIRED"
     # Token y punto de aplicación
     TOKEN_INVALID = "TOKEN_INVALID"
@@ -172,21 +175,21 @@ class Constraint(_Frozen):
 
 class Grant(_Frozen):
     id: UUID
-    issuer: str = Field(min_length=1)
-    subject: str = Field(min_length=1)
+    issuer: str = Field(min_length=1, max_length=256)
+    subject: str = Field(min_length=1, max_length=256)
     delegated_from: UUID | None = None
     constraints: Constraint
 
 
 class ActionRequest(_Frozen):
-    agent: str = Field(min_length=1)
+    agent: str = Field(min_length=1, max_length=256)
     grant_id: UUID
-    action: str
+    action: str = Field(max_length=128)
     args: dict[str, Any] = Field(default_factory=dict)
     amount: PositiveDecimal | None = None
     currency: str | None = None
-    counterparty: str | None = None
-    context_hash: str = ""
+    counterparty: str | None = Field(default=None, max_length=128)
+    context_hash: str = Field(default="", max_length=128)
     request_id: UUID
     ts: AwareDatetime
 
@@ -238,7 +241,7 @@ class EvaluationContext:
 
     now: datetime
     usage: Mapping[UUID, Usage] = field(default_factory=dict)
-    max_chain_depth: int = 4
+    max_chain_depth: int = MAX_CHAIN_DEPTH
 
 
 def narrowing_violations(parent: Constraint, child: Constraint) -> list[str]:

@@ -150,4 +150,4 @@ def test_policy_test_sobre_el_escenario_ancla(cli: CliRunner) -> None:
         app, ["policy", "test", str(REPO / "examples" / "payments_demo" / "anchor_cases.yaml")]
     )
     assert result.exit_code == 0, result.output
-    assert "19/19 casos correctos" in result.stdout
+    assert "20/20 casos correctos" in result.stdout

@@ -28,14 +28,13 @@ from joserfc.jwk import OKPKey
 from pydantic import ValidationError
 
 from agent_authority.grants.keys import KeyStore, kid_of
-from agent_authority.models import Grant, ReasonCode, delegation_violations
+from agent_authority.models import MAX_CHAIN_DEPTH, Grant, ReasonCode, delegation_violations
 
 ALG = "Ed25519"  # EdDSA sobre Ed25519; identificador de RFC 9864 ("EdDSA" está en desuso)
 TOKEN_TYP = "aa-grant+jwt"  # noqa: S105 - tipo de token, no un secreto
 RAR_TYPE = "agent_authority_grant"
 MAX_TOKEN_BYTES = 16 * 1024
 DEFAULT_MAX_TTL = timedelta(hours=1)
-MAX_CHAIN_DEPTH = 4
 
 
 class GrantIssuanceError(ValueError):
@@ -55,10 +54,6 @@ class TokenError(Exception):
 class VerifiedToken:
     chain: tuple[Grant, ...]
     kid: str
-
-    @property
-    def leaf(self) -> Grant:
-        return self.chain[-1]
 
 
 def _act_claim(chain: Sequence[Grant]) -> dict[str, Any]:

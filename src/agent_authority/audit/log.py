@@ -95,9 +95,8 @@ def _jsonable(value: Any) -> Any:
         return value.isoformat()
     if isinstance(value, Mapping):
         return {str(k): _jsonable(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple, set, frozenset)):
-        items = [_jsonable(v) for v in value]
-        return sorted(items, key=repr) if isinstance(value, (set, frozenset)) else items
+    if isinstance(value, (list, tuple)):
+        return [_jsonable(v) for v in value]
     raise AuditError(f"tipo no serializable en auditoría: {type(value).__name__}")
 
 
@@ -226,7 +225,7 @@ def verify_log(path: Path, anchor: Anchor | None = None) -> VerifyResult:
     if not path.is_file():
         return _fail(0, GENESIS_HASH, None, "el registro no existe")
     try:
-        with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as conn:
+        with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as conn:
             rows = conn.execute("SELECT seq, body, hash FROM events ORDER BY seq").fetchall()
     except sqlite3.Error as exc:
         return _fail(0, GENESIS_HASH, None, f"el registro no se puede leer: {exc}")

@@ -210,6 +210,12 @@ def _policy_reasons(request: ActionRequest, policy: Policy) -> tuple[list[Reason
                 f"tx {amount} > umbral de aprobación de la política {rule.require_approval_over}",
             )
 
+    if rule.require_amount and amount is None:
+        add(
+            ReasonCode.POLICY_AMOUNT_REQUIRED,
+            f"la acción {request.action!r} exige declarar el importe",
+        )
+
     if rule.always_require_approval:
         add(ReasonCode.POLICY_APPROVAL_REQUIRED, "la política exige aprobación humana siempre")
 

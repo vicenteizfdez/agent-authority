@@ -7,7 +7,7 @@ BIN := $(VENV)/bin
 setup:
 	python3 -m venv $(VENV)
 	$(BIN)/pip install -q --upgrade pip
-	$(BIN)/pip install -q -e ".[dev]"
+	$(BIN)/pip install -q -c constraints.txt -e ".[dev]"
 	$(BIN)/pre-commit install
 
 lint:
