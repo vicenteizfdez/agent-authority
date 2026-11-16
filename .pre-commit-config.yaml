@@ -1,0 +1,9 @@
+# Hooks locales: usan binarios ya instalados (gitleaks en ~/.local/bin, ruff en el venv).
+repos:
+  - repo: local
+    hooks:
+      - id: gitleaks
+        name: gitleaks (secretos en lo preparado para commit)
+        entry: gitleaks git --pre-commit --staged --redact --no-banner
+        language: system
+        pass_filenames: false
