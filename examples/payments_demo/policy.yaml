@@ -1,0 +1,19 @@
+# Política de la organización para el agente de cuentas a pagar (escenario ancla).
+# Sin regla que cubra la acción, se deniega. Una regla deny gana a cualquier allow.
+version: 1
+id: cuentas-a-pagar
+rules:
+  - id: nunca-reembolsos
+    effect: deny
+    actions: ["payments.refund"]
+
+  - id: pagos-proveedores
+    effect: allow
+    actions: ["payments.create"]
+    currency: EUR
+    max_amount_per_tx: "1000"
+    require_approval_over: "300"
+
+  - id: leer-facturas
+    effect: allow
+    actions: ["mcp.files.read"]

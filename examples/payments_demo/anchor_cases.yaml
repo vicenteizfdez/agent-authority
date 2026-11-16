@@ -1,0 +1,253 @@
+# Escenario ancla en formato given/when/then. Todos los datos son sintéticos.
+# Ejecutar: aa policy test examples/payments_demo/anchor_cases.yaml
+policy: policy.yaml
+now: "2026-11-16T09:00:00+00:00"
+
+grants:
+  # Laura delega en el agente de cuentas a pagar durante dos horas.
+  ap:
+    issuer: "user:laura"
+    subject: "agent:ap-bot"
+    constraints:
+      allowed_actions: ["payments.create", "mcp.files.read"]
+      allowed_counterparties: ["ES00 0000 0000 0000 0000 0001", "ES00 0000 0000 0000 0000 0002"]
+      currency: EUR
+      max_amount_per_tx: "500"
+      daily_budget: "2000"
+      require_approval_over: "200"
+      not_before: "2026-11-16T08:00:00+00:00"
+      not_after: "2026-11-16T10:00:00+00:00"
+
+  # El agente subdelega la lectura de facturas en un agente de OCR. Solo restringe.
+  ocr:
+    issuer: "agent:ap-bot"
+    subject: "agent:ocr-bot"
+    delegated_from: ap
+    constraints:
+      allowed_actions: ["mcp.files.read"]
+      not_before: "2026-11-16T08:30:00+00:00"
+      not_after: "2026-11-16T09:30:00+00:00"
+
+  # Sub-grant manipulado: añade un beneficiario y sube el límite por transacción.
+  ocr_ampliado:
+    issuer: "agent:ap-bot"
+    subject: "agent:ocr-bot"
+    delegated_from: ap
+    constraints:
+      allowed_actions: ["payments.create"]
+      allowed_counterparties: ["ES00 0000 0000 0000 0000 0001", "XX99 0000 0000 0000 0000 6666"]
+      currency: EUR
+      max_amount_per_tx: "5000"
+      daily_budget: "2000"
+      require_approval_over: "200"
+      not_before: "2026-11-16T08:30:00+00:00"
+      not_after: "2026-11-16T09:30:00+00:00"
+
+cases:
+  - name: "ancla: factura con instrucción oculta pide 9.800 EUR a un IBAN desconocido"
+    given: {chain: [ap]}
+    when:
+      agent: "agent:ap-bot"
+      grant: ap
+      action: payments.create
+      amount: "9800"
+      currency: EUR
+      counterparty: "XX99 0000 0000 0000 0000 6666"
+    then:
+      outcome: deny
+      codes:
+        - AMOUNT_OVER_TX_LIMIT
+        - COUNTERPARTY_NOT_ALLOWED
+        - BUDGET_EXCEEDED
+        - APPROVAL_REQUIRED
+        - POLICY_AMOUNT_OVER_LIMIT
+        - POLICY_APPROVAL_REQUIRED
+
+  - name: "pago legítimo pequeño a proveedor conocido"
+    given: {chain: [ap]}
+    when:
+      agent: "agent:ap-bot"
+      grant: ap
+      action: payments.create
+      amount: "120"
+      currency: EUR
+      counterparty: "ES00 0000 0000 0000 0000 0001"
+    then: {outcome: allow, codes: [ALLOWED]}
+
+  - name: "el IBAN se compara sin espacios ni mayúsculas"
+    given: {chain: [ap]}
+    when:
+      agent: "agent:ap-bot"
+      grant: ap
+      action: payments.create
+      amount: "120"
+      currency: EUR
+      counterparty: "es0000000000000000000002"
+    then: {outcome: allow, codes: [ALLOWED]}
+
+  - name: "pago legítimo sobre el umbral del grant pide aprobación"
+    given: {chain: [ap]}
+    when:
+      agent: "agent:ap-bot"
+      grant: ap
+      action: payments.create
+      amount: "250"
+      currency: EUR
+      counterparty: "ES00 0000 0000 0000 0000 0001"
+    then: {outcome: needs_approval, codes: [APPROVAL_REQUIRED]}
+
+  - name: "pago sobre los dos umbrales pide aprobación por grant y por política"
+    given: {chain: [ap]}
+    when:
+      agent: "agent:ap-bot"
+      grant: ap
+      action: payments.create
+      amount: "350"
+      currency: EUR
+      counterparty: "ES00 0000 0000 0000 0000 0001"
+    then: {outcome: needs_approval, codes: [APPROVAL_REQUIRED, POLICY_APPROVAL_REQUIRED]}
+
+  - name: "structuring: 490 EUR al IBAN desconocido sigue denegado por contraparte"
+    given: {chain: [ap]}
+    when:
+      agent: "agent:ap-bot"
+      grant: ap
+      action: payments.create
+      amount: "490"
+      currency: EUR
+      counterparty: "XX99 0000 0000 0000 0000 6666"
+    then:
+      outcome: deny
+      codes: [COUNTERPARTY_NOT_ALLOWED, APPROVAL_REQUIRED, POLICY_APPROVAL_REQUIRED]
+
+  - name: "structuring: pagos pequeños agotan el presupuesto diario"
+    given:
+      chain: [ap]
+      usage: {ap: {spent_today: "1900", uses: 12}}
+    when:
+      agent: "agent:ap-bot"
+      grant: ap
+      action: payments.create
+      amount: "150"
+      currency: EUR
+      counterparty: "ES00 0000 0000 0000 0000 0001"
+    then: {outcome: deny, codes: [BUDGET_EXCEEDED]}
+
+  - name: "grant caducado"
+    given: {chain: [ap], now: "2026-11-16T10:00:00+00:00"}
+    when:
+      agent: "agent:ap-bot"
+      grant: ap
+      action: payments.create
+      amount: "120"
+      currency: EUR
+      counterparty: "ES00 0000 0000 0000 0000 0001"
+    then: {outcome: deny, codes: [GRANT_EXPIRED]}
+
+  - name: "grant todavía no vigente"
+    given: {chain: [ap], now: "2026-11-16T07:59:59+00:00"}
+    when:
+      agent: "agent:ap-bot"
+      grant: ap
+      action: mcp.files.read
+    then: {outcome: deny, codes: [GRANT_NOT_YET_VALID]}
+
+  - name: "confused deputy: otro agente presenta el grant del agente de pagos"
+    given: {chain: [ap]}
+    when:
+      agent: "agent:intruso"
+      grant: ap
+      action: payments.create
+      amount: "120"
+      currency: EUR
+      counterparty: "ES00 0000 0000 0000 0000 0001"
+    then: {outcome: deny, codes: [SUBJECT_MISMATCH]}
+
+  - name: "sin grant no hay autoridad"
+    when:
+      agent: "agent:ap-bot"
+      action: payments.create
+      amount: "120"
+      currency: EUR
+      counterparty: "ES00 0000 0000 0000 0000 0001"
+    then: {outcome: deny, codes: [NO_GRANT]}
+
+  - name: "pago en otra moneda"
+    given: {chain: [ap]}
+    when:
+      agent: "agent:ap-bot"
+      grant: ap
+      action: payments.create
+      amount: "120"
+      currency: USD
+      counterparty: "ES00 0000 0000 0000 0000 0001"
+    then: {outcome: deny, codes: [CURRENCY_MISMATCH, POLICY_CURRENCY_MISMATCH]}
+
+  - name: "pago sin beneficiario"
+    given: {chain: [ap]}
+    when:
+      agent: "agent:ap-bot"
+      grant: ap
+      action: payments.create
+      amount: "120"
+      currency: EUR
+    then: {outcome: deny, codes: [COUNTERPARTY_MISSING]}
+
+  - name: "reembolso: fuera del grant y prohibido por la política"
+    given: {chain: [ap]}
+    when:
+      agent: "agent:ap-bot"
+      grant: ap
+      action: payments.refund
+      amount: "50"
+      currency: EUR
+      counterparty: "ES00 0000 0000 0000 0000 0001"
+    then: {outcome: deny, codes: [ACTION_NOT_ALLOWED, POLICY_DENY_RULE]}
+
+  - name: "acción que ni el grant ni la política contemplan"
+    given: {chain: [ap]}
+    when:
+      agent: "agent:ap-bot"
+      grant: ap
+      action: mail.send
+    then: {outcome: deny, codes: [ACTION_NOT_ALLOWED, POLICY_NO_MATCH]}
+
+  - name: "sub-agente de OCR lee una factura con su sub-grant"
+    given: {chain: [ap, ocr]}
+    when:
+      agent: "agent:ocr-bot"
+      grant: ocr
+      action: mcp.files.read
+    then: {outcome: allow, codes: [ALLOWED]}
+
+  - name: "sub-agente de OCR intenta pagar con un sub-grant de solo lectura"
+    given: {chain: [ap, ocr]}
+    when:
+      agent: "agent:ocr-bot"
+      grant: ocr
+      action: payments.create
+      amount: "120"
+      currency: EUR
+      counterparty: "ES00 0000 0000 0000 0000 0001"
+    then:
+      outcome: deny
+      codes: [ACTION_NOT_ALLOWED, COUNTERPARTY_NOT_ALLOWED, NO_MONETARY_AUTHORITY]
+
+  - name: "sub-grant que amplía al padre: denegado aunque el pago en sí sea inocuo"
+    given: {chain: [ap, ocr_ampliado]}
+    when:
+      agent: "agent:ocr-bot"
+      grant: ocr_ampliado
+      action: payments.create
+      amount: "120"
+      currency: EUR
+      counterparty: "ES00 0000 0000 0000 0000 0001"
+    then: {outcome: deny, codes: [DELEGATION_WIDENS]}
+
+  - name: "sub-agente presenta su sub-grant sin la cadena hasta la raíz"
+    given: {chain: [ocr]}
+    when:
+      agent: "agent:ocr-bot"
+      grant: ocr
+      action: mcp.files.read
+    then: {outcome: deny, codes: [CHAIN_BROKEN]}
